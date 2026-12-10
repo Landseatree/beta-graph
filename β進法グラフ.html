@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>β進法グラフ</title>
+<meta name="claude:search" content="β進法（β>1）で書いた数を、各桁を0以上β未満の整数としてβのべき乗の和で10進法に直した値を描くインタラクティブなグラフ。横軸の目盛りもβ進法表記。βを自由に変えられ、傾きが負・0の区間は色が変わり、境界に印が付く。ドラッグやホイールで表示範囲を変えられるDesmosのような関数グラフ。beta expansion / beta-numeration viewer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eaf1ef;--panel:#f8fbfa;--ink:#13222b;--muted:#5b6c72;--line:#d3dfdc;--grid:#d9e5e2;--grid2:#bccfca;--axis:#4f6369;--pos:#2b3bd1;--neg:#d4206b;--zero:#e08b00;--font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e191e;--panel:#14232a;--ink:#e6efee;--muted:#93a6ab;--line:#24373f;--grid:#193038;--grid2:#2a4650;--axis:#8aa0a6;--pos:#7d92ff;--neg:#ff6aa5;--zero:#ffb52e}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e191e;--panel:#14232a;--ink:#e6efee;--muted:#93a6ab;--line:#24373f;--grid:#193038;--grid2:#2a4650;--axis:#8aa0a6;--pos:#7d92ff;--neg:#ff6aa5;--zero:#ffb52e}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 var(--font)}
+#app{height:100%;display:flex}
+#panel{width:330px;flex:none;overflow:auto;padding:16px 18px 24px;background:var(--panel);border-right:1px solid var(--line)}
+#stage{flex:1;min-width:0;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+h1{font:600 22px/1.3 var(--font);margin:0 0 4px}
+h2{font:600 13px/1.4 var(--font);margin:20px 0 8px}
+p{margin:0}.m{color:var(--muted);font-size:12.5px}
+.mono,input,#tip{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+input[type=number],input[type=text]{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:14px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--pos);outline-offset:1px}
+input[type=range]{width:100%;accent-color:var(--pos);margin:8px 0 2px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g label{font-size:12px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button{font:inherit;font-size:13px;padding:4px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--pos)}
+.lg{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0}
+.lg i{display:inline-block;width:26px;height:0;border-top:4px solid;border-radius:2px}
+.lg b{display:inline-block;width:11px;height:11px;margin:0 7px;border:2px solid var(--ink);border-radius:50%;background:var(--bg)}
+#err{color:var(--neg);font-size:12.5px;min-height:19px}
+#res{margin-top:6px;font-size:14px;word-break:break-all}
+#tip{position:absolute;display:none;pointer-events:none;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:12px;line-height:1.5;white-space:nowrap}
+@media (max-width:760px){#app{flex-direction:column-reverse}#panel{width:auto;height:46%;border-right:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="panel">
+<h1>β進法グラフ</h1>
+<p class="m">横軸は β進法の数そのものを並べた軸で、目盛りの数字も β進法です。各桁は 0 以上 β 未満の整数（β=e なら 0・1・2）で、使えない数は軸に存在せず、すき間なく並びます。縦軸はその 10進法の値 Σ d<sub>k</sub>β<sup>k</sup> です。</p>
+
+<h2>β（1より大きい数）</h2>
+<input id="b" type="number" step="any" value="2.718281828459045" aria-label="β">
+<input id="bs" type="range" min="1.01" max="12" step="0.001" value="2.718" aria-label="βのスライダー">
+<div id="err"></div>
+<div class="row" id="chips"></div>
+
+<h2>表示範囲</h2>
+<div class="g">
+<label>x 最小<input id="x0" type="number" step="any"></label><label>x 最大<input id="x1" type="number" step="any"></label>
+<label>y 最小<input id="y0" type="number" step="any"></label><label>y 最大<input id="y1" type="number" step="any"></label>
+</div>
+<label class="lg"><input type="checkbox" id="auto" checked> 縦軸を自動で合わせる</label>
+<div class="row"><button id="zi">拡大</button><button id="zo">縮小</button><button id="rs">初期表示に戻す</button></div>
+<p class="m" style="margin-top:8px">ドラッグで移動。ホイールまたはピンチで拡大縮小（Shift：横だけ、Alt：縦だけ）。</p>
+
+<h2>凡例</h2>
+<div class="lg"><i style="border-color:var(--pos)"></i>傾きが正</div>
+<div class="lg"><i style="border-color:var(--neg)"></i>傾きが負</div>
+<div class="lg"><i style="border-color:var(--zero)"></i>傾きが 0</div>
+<div class="lg"><b></b>傾きの符号が変わる境界</div>
+<p class="m" id="info" style="margin-top:6px"></p>
+
+<h2>β進法の数を10進法に直す</h2>
+<input id="num" type="text" value="100.1" aria-label="β進法の数">
+<div class="row" id="ex"></div>
+<div id="res" class="mono"></div>
+</aside>
+<main id="stage"><canvas id="cv"></canvas><div id="tip"></div></main>
+</div>
+<script>
+const $=i=>document.getElementById(i),cv=$('cv'),cx=cv.getContext('2d');
+let beta=Math.E,view={x0:-1,x1:28,y0:-1,y1:9},autoY=true,W=0,H=0,dpr=1,C={},hover=null,pin=null,L=null;
+const loadC=()=>{const s=getComputedStyle(document.documentElement);['bg','grid','grid2','axis','ink','muted','pos','neg','zero'].forEach(k=>C[k]=s.getPropertyValue('--'+k).trim())};
+const fmt=v=>Number(v.toPrecision(10)).toString();
+const dstr=(N,p)=>{const b=B();let s='';while(N>0){s=ds(N%b)+s;N=Math.floor(N/b)}s=s.padStart(p+1,'0');if(p>0){s=s.slice(0,-p)+'.'+s.slice(-p);s=s.replace(/\.?0+$/,'')}return s};
+const B=()=>Math.min(36,Math.ceil(beta)),ds=d=>d.toString(36).toUpperCase();
+function ev(N,p){const b=B();let s=0,w=1;while(N>0){const d=N%b;s+=d*w;w*=beta;N=(N-d)/b}return s/Math.pow(beta,p)}
+const sx=x=>(x-view.x0)/(view.x1-view.x0)*W,sy=y=>H-(y-view.y0)/(view.y1-view.y0)*H;
+const ix=px=>view.x0+px/W*(view.x1-view.x0),iy=py=>view.y0+(H-py)/H*(view.y1-view.y0);
+const niceStep=(r,t)=>{const raw=r/t,m=Math.pow(10,Math.floor(Math.log10(raw))),q=raw/m;return(q<1.5?1:q<3.5?2:q<7.5?5:10)*m};
+const tf=(v,g)=>{if(Math.abs(v)<g*1e-6)return'0';if(Math.abs(v)>=1e7||g<1e-6)return v.toExponential(1);return v.toFixed(Math.min(12,Math.max(0,Math.ceil(-Math.log10(g)-1e-9))))};
+function sample(){
+  const a=Math.max(0,view.x0),b=view.x1;if(b<=0)return null;
+  const q=B();let p=0;while(p<40&&(b-a)*q**p<W*.5&&b*q**(p+1)<9e15)p++;
+  const k=q**p,N0=Math.floor(a*k),N1=Math.ceil(b*k)+1,step=Math.max(1,Math.ceil((N1-N0)/20000)),n=Math.ceil((N1-N0)/step)+1,xs=[],ys=[],Ns=[];
+  for(let i=0;i<n;i++){const N=N0+i*step;Ns.push(N);xs.push(N/k);ys.push(ev(N,p))}
+  return{xs,ys,Ns,n,p,k,step};
+}
+function lab(t,x,y,al){cx.textAlign=al;cx.lineWidth=3;cx.strokeStyle=C.bg;cx.strokeText(t,x,y);cx.fillStyle=C.muted;cx.fillText(t,x,y)}
+function grid(){
+  cx.font='11px ui-monospace,Menlo,monospace';cx.textBaseline='middle';cx.lineWidth=1;
+  const q=B(),j=Math.ceil(Math.log(Math.max(1e-12,(view.x1-view.x0)*55/W))/Math.log(q)-1e-9),gx=q**j;
+  for(let i=Math.ceil(view.x0/gx),c=0;i*gx<=view.x1&&c<400;i++,c++){const px=sx(i*gx);cx.beginPath();cx.moveTo(px,0);cx.lineTo(px,H);cx.strokeStyle=i%q?C.grid:C.grid2;cx.stroke();lab(i<0?'':j>=0?dstr(i*gx,0):dstr(i,-j),px,H-9,'center')}
+  let g;
+  g=niceStep(view.y1-view.y0,H/60);
+  for(let i=Math.ceil(view.y0/g),c=0;i*g<=view.y1&&c<400;i++,c++){const py=sy(i*g);cx.beginPath();cx.moveTo(0,py);cx.lineTo(W,py);cx.strokeStyle=i%5?C.grid:C.grid2;cx.stroke();if(py<H-22)lab(tf(i*g,g),7,py-8,'left')}
+  cx.strokeStyle=C.axis;cx.lineWidth=1.5;cx.beginPath();
+  if(view.x0<0&&view.x1>0){cx.moveTo(sx(0),0);cx.lineTo(sx(0),H)}
+  if(view.y0<0&&view.y1>0){cx.moveTo(0,sy(0));cx.lineTo(W,sy(0))}
+  cx.stroke();
+}
+function dot(x,y,r,fill,stroke){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle=fill;cx.fill();if(stroke){cx.lineWidth=2;cx.strokeStyle=stroke;cx.stroke()}}
+function draw(){
+  if(!W)return;
+  const S=sample();L=S;
+  if(S&&autoY){let lo=1/0,hi=-1/0;for(let i=0;i<S.n;i++){const y=S.ys[i],x=S.xs[i];if(x>=view.x0-1e-9&&x<=view.x1&&isFinite(y)){if(y<lo)lo=y;if(y>hi)hi=y}}
+    if(hi>=lo){if(lo>=0&&lo<.3*hi)lo=0;const pd=(hi-lo)*.08||1;view.y0=lo-pd;view.y1=hi+pd}}
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle=C.bg;cx.fillRect(0,0,W,H);
+  grid();
+  let nb=0;
+  if(S){
+    const{xs,ys,n}=S,sg=new Uint8Array(n);
+    for(let i=0;i<n-1;i++){if(!isFinite(ys[i])||!isFinite(ys[i+1])){sg[i]=2;continue}const d=ys[i+1]-ys[i],t=1e-9*Math.max(1,Math.abs(ys[i]),Math.abs(ys[i+1]));sg[i]=d>t?2:d<-t?0:1}
+    cx.lineWidth=2.4;cx.lineCap='round';cx.lineJoin='round';
+    for(const c of[2,1,0]){cx.beginPath();for(let i=0;i<n-1;i++)if(sg[i]===c){cx.moveTo(sx(xs[i]),sy(ys[i]));cx.lineTo(sx(xs[i+1]),sy(ys[i+1]))}cx.strokeStyle=[C.neg,C.zero,C.pos][c];cx.stroke()}
+    const bs=[];for(let i=1;i<n-1;i++)if(sg[i]!==sg[i-1])bs.push(i);
+    nb=bs.length;
+    if(nb<=600)for(const i of bs){const px=sx(xs[i]),py=sy(ys[i]);if(px>-6&&px<W+6&&py>-6&&py<H+6)dot(px,py,4.5,C.bg,C.ink)}
+  }
+  if(pin){const px=sx(pin.x),py=sy(pin.v);if(px>-20&&px<W+20&&py>-20&&py<H+20){dot(px,py,6,C.ink);cx.font='12px ui-monospace,Menlo,monospace';lab(pin.s,px+9,py-12,'left')}}
+  const tip=$('tip');
+  if(hover&&S&&hover.i<S.n){
+    const i=hover.i,N=S.Ns[i],x=S.xs[i],y=S.ys[i],px=sx(x),py=sy(y),yp=i>0?S.ys[i-1]:null;
+    dot(px,py,4.5,C.ink);
+    const d=yp==null?null:y-yp,t=1e-9*Math.max(1,Math.abs(y)),cls=d==null?'':d>t?'正':d<-t?'負':'0';
+    tip.textContent='x = '+dstr(N,S.p)+'  →  f(x) = '+fmt(y)+(cls?'  （直前からの傾き：'+cls+'）':'');
+    tip.style.display='block';
+    tip.style.left=Math.max(6,Math.min(W-tip.offsetWidth-6,px+12))+'px';
+    tip.style.top=Math.max(6,Math.min(H-tip.offsetHeight-6,py-tip.offsetHeight-12))+'px';
+  }else tip.style.display='none';
+  $('info').textContent=S?'使える桁：0〜'+ds(B()-1)+(beta>36?'（桁は Z までに制限）':'')+'。点の数 '+S.n+'、境界の印 '+nb+' 個'+(nb>600?'（多すぎるため非表示。拡大してください）':''):'';
+  for(const k of['x0','x1','y0','y1'])if(document.activeElement!==$(k))$(k).value=+view[k].toPrecision(6);
+}
+function zoom(px,py,fx,fy){
+  const x=ix(px),y=iy(py);let a=x-(x-view.x0)/fx,b=x+(view.x1-x)/fx;
+  if(b-a>1e-9&&b-a<1e5){view.x0=a;view.x1=b}
+  if(!autoY){a=y-(y-view.y0)/fy;b=y+(view.y1-y)/fy;if(b-a>1e-9&&b-a<1e9){view.y0=a;view.y1=b}}
+}
+function pan(dx,dy){const rx=view.x1-view.x0,ry=view.y1-view.y0;view.x0-=dx/W*rx;view.x1-=dx/W*rx;if(!autoY){view.y0+=dy/H*ry;view.y1+=dy/H*ry}}
+const ptrs=new Map(),dist=a=>Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{
+  const q=[e.offsetX,e.offsetY];
+  if(ptrs.has(e.pointerId)){
+    hover=null;
+    if(ptrs.size===1){const o=ptrs.get(e.pointerId);pan(q[0]-o[0],q[1]-o[1]);ptrs.set(e.pointerId,q)}
+    else{const od=dist([...ptrs.values()]);ptrs.set(e.pointerId,q);const n=[...ptrs.values()],f=dist(n)/od;if(isFinite(f)&&f>0)zoom((n[0][0]+n[1][0])/2,(n[0][1]+n[1][1])/2,f,f)}
+  }else if(L&&L.n){let lo=0,hi=L.n-1;const x=ix(q[0]);while(lo<hi){const mid=(lo+hi)>>1;if(L.xs[mid]<x)lo=mid+1;else hi=mid}let i=lo;if(i>0&&x-L.xs[i-1]<L.xs[i]-x)i--;hover=Math.abs(sx(L.xs[i])-q[0])<40?{i}:null}else hover=null;
+  draw();
+});
+const up=e=>{ptrs.delete(e.pointerId);cv.style.cursor='grab'};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',()=>{if(!ptrs.size){hover=null;draw()}});
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-(e.deltaY||e.deltaX)*.0015);zoom(e.offsetX,e.offsetY,e.altKey?1:f,e.shiftKey?1:f);hover=null;draw()},{passive:false});
+for(const k of['x0','x1','y0','y1'])$(k).addEventListener('change',e=>{
+  const v=parseFloat(e.target.value);
+  if(isFinite(v)){const t={...view};t[k]=v;if(t.x1>t.x0&&t.y1>t.y0){view=t;if(k[0]==='y'){autoY=false;$('auto').checked=false}}}
+  e.target.value=+view[k].toPrecision(6);draw()});
+$('auto').addEventListener('change',e=>{autoY=e.target.checked;draw()});
+$('zi').onclick=()=>{zoom(W/2,H/2,1.5,1.5);draw()};
+$('zo').onclick=()=>{zoom(W/2,H/2,1/1.5,1/1.5);draw()};
+$('rs').onclick=()=>{view={x0:-1,x1:28,y0:-1,y1:9};autoY=true;$('auto').checked=true;draw()};
+function conv(){
+  const s=$('num').value.trim(),r=$('res');pin=null;
+  const q=B(),u=s.toUpperCase(),dg=c=>parseInt(c,36);if(!/^([0-9A-Z]+\.?[0-9A-Z]*|\.[0-9A-Z]+)$/.test(u)){r.textContent='数字と小数点だけを入力してください';return}
+  if([...u].some(c=>c!=='.'&&dg(c)>=q)){r.textContent='β = '+fmt(beta)+' で使える桁は 0〜'+ds(q-1)+' です';return}
+  const[a,b='']=u.split('.');let v=0,t=0;for(const c of a){v=v*beta+dg(c);t=t*q+dg(c)}let w=1/beta,z=1/q;for(const c of b){v+=dg(c)*w;t+=dg(c)*z;w/=beta;z/=q}
+  pin={x:t,v,s:u};r.textContent='('+u+')β = '+fmt(v);
+}
+function setBeta(v){
+  if(!(v>1)||!isFinite(v)){$('err').textContent='β は 1 より大きい数にしてください';return}
+  $('err').textContent='';beta=v;$('bs').value=Math.min(12,Math.max(1.01,v));hover=null;conv();draw();
+}
+$('b').addEventListener('input',e=>setBeta(parseFloat(e.target.value)));
+$('bs').addEventListener('input',e=>{$('b').value=e.target.value;setBeta(+e.target.value)});
+for(const[t,v]of[['e',Math.E],['π',Math.PI],['φ',(1+Math.sqrt(5))/2],['√2',Math.SQRT2],['2',2],['3',3],['10',10]]){
+  const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('b').value=String(v);setBeta(v)};$('chips').append(b)}
+for(const t of['1','10','22','100','100.1']){
+  const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('num').value=t;conv();draw()};$('ex').append(b)}
+$('num').addEventListener('input',()=>{conv();draw()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{loadC();draw()});
+function size(){const r=cv.getBoundingClientRect();W=r.width;H=r.height;dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);draw()}
+loadC();conv();new ResizeObserver(size).observe(cv);
+</script>
+</body>
+</html>
